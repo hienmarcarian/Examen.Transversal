@@ -1,10 +1,9 @@
 package cl.duoc.biblioteca.controller;
 
-import cl.duoc.biblioteca.dao.BibliotecaDAO;
-import cl.duoc.biblioteca.dao.BibliotecaDAOImpl;
 import cl.duoc.biblioteca.model.Libro;
 import cl.duoc.biblioteca.model.MaterialBibliografico;
 import cl.duoc.biblioteca.model.Revista;
+import cl.duoc.biblioteca.repository.BibliotecaRepository;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -22,16 +21,13 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Controlador principal de la interfaz gráfica (main-view.fxml).
- * Vincula los componentes visuales, gestiona los eventos de los botones,
- * controla el formulario dinámico y actualiza la tabla de materiales.
- */
+// Controlador principal de la interfaz gráfica (main-view.fxml)
+// Conecta la vista con BibliotecaRepository y gestiona el CRUD completo del catálogo
 public class MainController {
 
-    // =========================================================================
+    // -------------------------------------------------------------------------
     // 1. VINCULACIÓN DE ELEMENTOS DE FXML (@FXML)
-    // =========================================================================
+    // -------------------------------------------------------------------------
 
     @FXML
     private TextField txtBuscar;
@@ -84,22 +80,20 @@ public class MainController {
     @FXML
     private Button btnEliminar;
 
-    // =========================================================================
-    // ATRIBUTOS DE ESTADO Y CONEXIÓN AL DAO
-    // =========================================================================
+    // -------------------------------------------------------------------------
+    // ATRIBUTOS DE ESTADO Y CAPA REPOSITORY
+    // -------------------------------------------------------------------------
 
-    private final BibliotecaDAO bibliotecaDAO = new BibliotecaDAOImpl();
+    private final BibliotecaRepository bibliotecaRepository = new BibliotecaRepository();
     private final ObservableList<MaterialBibliografico> listaMateriales = FXCollections.observableArrayList();
     private boolean modoEdicion = false;
+    private long idSeleccionado = 0L;
 
-    // =========================================================================
-    // INICIALIZACIÓN AUTOMÁTICA DE LA VISTA
-    // =========================================================================
+    // -------------------------------------------------------------------------
+    // INICIALIZACIÓN DEL CONTROLADOR
+    // -------------------------------------------------------------------------
 
-    /**
-     * Se ejecuta automáticamente al cargar main-view.fxml.
-     * Prepara la tabla, los controles del formulario, los botones y carga los datos.
-     */
+    // Se ejecuta automáticamente al cargar main-view.fxml
     @FXML
     public void initialize() {
         configurarTabla();
@@ -109,13 +103,11 @@ public class MainController {
         cargarTabla();
     }
 
-    // =========================================================================
-    // 2. PREPARACIÓN Y ACTUALIZACIÓN DE LA TABLA
-    // =========================================================================
+    // -------------------------------------------------------------------------
+    // 2. PREPARACIÓN, BÚSQUEDA Y ACTUALIZACIÓN DE LA TABLA
+    // -------------------------------------------------------------------------
 
-    /**
-     * Configura las columnas de la tabla y detecta cuando el usuario selecciona una fila.
-     */
+    // Configura las columnas de la tabla y detecta la selección de filas
     private void configurarTabla() {
         colCodigo.setCellValueFactory(cellData ->
                 new SimpleStringProperty(cellData.getValue().getCodigo()));
@@ -138,7 +130,7 @@ public class MainController {
 
         tblMateriales.setItems(listaMateriales);
 
-        // Carga los datos de la fila seleccionada en el formulario derecho
+        // Al seleccionar una fila de la tabla, carga sus datos en el formulario para modificar o eliminar
         tblMateriales.getSelectionModel().selectedItemProperty().addListener(
                 (obs, anterior, seleccionado) -> {
                     if (seleccionado != null) {
@@ -148,12 +140,10 @@ public class MainController {
         );
     }
 
-    /**
-     * Consulta todos los registros en Oracle mediante el DAO y refresca la tabla.
-     */
+    // Obtiene todos los materiales desde BibliotecaRepository y refresca la tabla
     private void cargarTabla() {
         try {
-            List<MaterialBibliografico> datos = bibliotecaDAO.listarTodos();
+            List<MaterialBibliografico> datos = bibliotecaRepository.obtenerTodos();
             listaMateriales.setAll(datos);
         } catch (SQLException e) {
             mostrarAlerta(Alert.AlertType.ERROR, "Error de Base de Datos",
@@ -161,30 +151,22 @@ public class MainController {
         }
     }
 
-    /**
-     * Filtra los materiales en tiempo real según el texto escrito en la barra de búsqueda.
-     */
+    // Filtra los registros en tiempo real por código o título usando BibliotecaRepository
     private void filtrarTabla(String filtro) {
         try {
-            if (filtro == null || filtro.isBlank()) {
-                cargarTabla();
-            } else {
-                List<MaterialBibliografico> resultados = bibliotecaDAO.buscar(filtro);
-                listaMateriales.setAll(resultados);
-            }
+            List<MaterialBibliografico> resultados = bibliotecaRepository.buscarMateriales(filtro);
+            listaMateriales.setAll(resultados);
         } catch (SQLException e) {
             mostrarAlerta(Alert.AlertType.ERROR, "Error de Búsqueda",
-                    "Ocurrió un problema al filtrar los materiales:\n" + e.getMessage());
+                    "Ocurrió un problema al buscar en el catálogo:\n" + e.getMessage());
         }
     }
 
-    // =========================================================================
-    // 3. CONTROL DE FORMULARIOS
-    // =========================================================================
+    // -------------------------------------------------------------------------
+    // 3. CONTROL Y VALIDACIÓN DE FORMULARIOS
+    // -------------------------------------------------------------------------
 
-    /**
-     * Configura el ComboBox de tipos y la búsqueda dinámica.
-     */
+    // Configura las opciones del ComboBox y la búsqueda dinámica al escribir
     private void configurarFormulario() {
         cmbTipo.setItems(FXCollections.observableArrayList("Libro", "Revista"));
 
@@ -195,9 +177,7 @@ public class MainController {
                 filtrarTabla(textoNuevo));
     }
 
-    /**
-     * Muestra solo el campo de páginas (si es Libro) o edición (si es Revista).
-     */
+    // Alterna dinámicamente entre el campo de páginas (Libro) y edición (Revista)
     private void actualizarCamposSegunTipo(String tipo) {
         boolean esLibro = "Libro".equalsIgnoreCase(tipo);
         boolean esRevista = "Revista".equalsIgnoreCase(tipo);
@@ -209,11 +189,10 @@ public class MainController {
         boxEdicion.setManaged(esRevista);
     }
 
-    /**
-     * Limpia todas las cajas de texto y deja el formulario listo para un registro nuevo.
-     */
+    // Limpia el formulario y lo deja listo para ingresar un registro nuevo
     private void prepararNuevoRegistro() {
         modoEdicion = false;
+        idSeleccionado = 0L;
         tblMateriales.getSelectionModel().clearSelection();
 
         txtCodigo.clear();
@@ -228,11 +207,11 @@ public class MainController {
         txtCodigo.requestFocus();
     }
 
-    /**
-     * Rellena el formulario con los datos del material seleccionado en la tabla.
-     */
+    // Carga los datos de la fila seleccionada en el formulario para modificar o eliminar
     private void cargarMaterialEnFormulario(MaterialBibliografico material) {
         modoEdicion = true;
+        idSeleccionado = material.getId();
+
         txtCodigo.setText(material.getCodigo());
         txtCodigo.setDisable(true);
         txtTitulo.setText(material.getTitulo());
@@ -254,13 +233,11 @@ public class MainController {
         btnEliminar.setDisable(false);
     }
 
-    // =========================================================================
+    // -------------------------------------------------------------------------
     // 4. EVENTOS DE LOS BOTONES (NUEVO, GUARDAR, CANCELAR, ELIMINAR)
-    // =========================================================================
+    // -------------------------------------------------------------------------
 
-    /**
-     * Conecta cada botón de la vista con su método de acción.
-     */
+    // Vincula cada botón de la interfaz con su acción correspondiente
     private void configurarEventosBotones() {
         btnNuevo.setOnAction(event -> prepararNuevoRegistro());
         btnGuardar.setOnAction(event -> guardarMaterial());
@@ -268,21 +245,22 @@ public class MainController {
         btnEliminar.setOnAction(event -> eliminarMaterial());
     }
 
-    /**
-     * Valida los campos del formulario y guarda o actualiza el material en Oracle.
-     */
+    // Valida los datos del formulario y guarda o modifica el material mediante el repositorio
     private void guardarMaterial() {
         try {
             String codigo = txtCodigo.getText() != null ? txtCodigo.getText().trim() : "";
             String titulo = txtTitulo.getText() != null ? txtTitulo.getText().trim() : "";
             String tipo = cmbTipo.getValue();
 
+            // Validaciones básicas de campos obligatorios
             if (codigo.isEmpty()) {
                 mostrarAlerta(Alert.AlertType.WARNING, "Validación", "Debe ingresar el código del material.");
+                txtCodigo.requestFocus();
                 return;
             }
             if (titulo.isEmpty()) {
                 mostrarAlerta(Alert.AlertType.WARNING, "Validación", "Debe ingresar el título del material.");
+                txtTitulo.requestFocus();
                 return;
             }
             if (tipo == null || tipo.isEmpty()) {
@@ -290,32 +268,37 @@ public class MainController {
                 return;
             }
 
+            // Construcción del objeto Libro o Revista pasando por sus validaciones de modelo
             MaterialBibliografico material;
+            long idActual = modoEdicion ? idSeleccionado : 0L;
 
             if ("Libro".equalsIgnoreCase(tipo)) {
                 int paginas = parsearEnteroPositivo(txtPaginas.getText(), "cantidad de páginas");
-                material = new Libro(0L, codigo, titulo, paginas);
+                material = new Libro(idActual, codigo, titulo, paginas);
             } else {
                 int edicion = parsearEnteroPositivo(txtNumeroEdicion.getText(), "número de edición");
-                material = new Revista(0L, codigo, titulo, edicion);
+                material = new Revista(idActual, codigo, titulo, edicion);
             }
 
+            // Ejecuta actualización o inserción según el estado del formulario
             if (modoEdicion) {
-                bibliotecaDAO.actualizar(material);
+                bibliotecaRepository.actualizarMaterial(material);
                 mostrarAlerta(Alert.AlertType.INFORMATION, "Actualización Exitosa",
-                        "El material fue actualizado correctamente.");
+                        "El material fue modificado correctamente.");
             } else {
-                if (bibliotecaDAO.existeCodigo(codigo)) {
+                if (bibliotecaRepository.verificarCodigoExistente(codigo)) {
                     mostrarAlerta(Alert.AlertType.WARNING, "Código Duplicado",
                             "Ya existe un material registrado con el código: " + codigo);
+                    txtCodigo.requestFocus();
                     return;
                 }
-                bibliotecaDAO.insertar(material);
+                bibliotecaRepository.agregarMaterial(material);
                 mostrarAlerta(Alert.AlertType.INFORMATION, "Registro Exitoso",
                         "El material fue guardado correctamente en el catálogo.");
             }
 
-            cargarTabla();
+            // Refresca la tabla manteniendo el filtro activo si existe y limpia el formulario
+            filtrarTabla(txtBuscar.getText());
             prepararNuevoRegistro();
 
         } catch (IllegalArgumentException e) {
@@ -326,9 +309,7 @@ public class MainController {
         }
     }
 
-    /**
-     * Pide confirmación y elimina el material seleccionado en la tabla.
-     */
+    // Solicita confirmación y elimina el registro seleccionado mediante el repositorio
     private void eliminarMaterial() {
         MaterialBibliografico seleccionado = tblMateriales.getSelectionModel().getSelectedItem();
         if (seleccionado == null) {
@@ -345,10 +326,10 @@ public class MainController {
         Optional<ButtonType> respuesta = confirmacion.showAndWait();
         if (respuesta.isPresent() && respuesta.get() == ButtonType.OK) {
             try {
-                bibliotecaDAO.eliminar(seleccionado.getCodigo());
+                bibliotecaRepository.eliminarMaterial(seleccionado.getCodigo());
                 mostrarAlerta(Alert.AlertType.INFORMATION, "Eliminado",
                         "El material fue eliminado del catálogo.");
-                cargarTabla();
+                filtrarTabla(txtBuscar.getText());
                 prepararNuevoRegistro();
             } catch (SQLException e) {
                 mostrarAlerta(Alert.AlertType.ERROR, "Error al Eliminar",
@@ -357,10 +338,11 @@ public class MainController {
         }
     }
 
-    // =========================================================================
+    // -------------------------------------------------------------------------
     // MÉTODOS UTILITARIOS DE VALIDACIÓN Y ALERTAS
-    // =========================================================================
+    // -------------------------------------------------------------------------
 
+    // Valida que el texto ingresado sea un número entero mayor a cero
     private int parsearEnteroPositivo(String texto, String nombreCampo) {
         if (texto == null || texto.isBlank()) {
             throw new IllegalArgumentException("Debe ingresar el valor para " + nombreCampo + ".");
@@ -376,6 +358,7 @@ public class MainController {
         }
     }
 
+    // Muestra cuadros de diálogo informativos, de advertencia o de error
     private void mostrarAlerta(Alert.AlertType tipo, String titulo, String mensaje) {
         Alert alerta = new Alert(tipo);
         alerta.setTitle(titulo);
